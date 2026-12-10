@@ -1,5 +1,5 @@
 import type { Octokit } from "@octokit/rest";
-import { matchesAny, type PullInfo } from "@pullup/engine";
+import { type CommitAuthor, type HumanApproval, matchesAny, type PullInfo } from "@pullup/engine";
 import { strFromU8, unzipSync } from "fflate";
 
 /**
@@ -76,6 +76,12 @@ export interface GitHubApi {
    * binary files are left out (the agent sees "no data").
    */
   readFiles(repo: string, ref: { defaultBranch: true } | { sha: string }, globs: string[]): Promise<{ path: string; text: string }[]>;
+  /** Unified diff between two commits (used for diff-only re-review after round 1). */
+  compareDiff?(repo: string, baseSha: string, headSha: string): Promise<string | null>;
+  /** Human and bot pull-request reviews with their commit hashes (for commit-pinned approvals). */
+  pullReviews?(repo: string, pull: number): Promise<HumanApproval[]>;
+  /** Git author/committer of a commit (used to detect PR Steward / bot pushes). */
+  commitAuthor?(repo: string, sha: string): Promise<CommitAuthor | null>;
 }
 
 export const READ_LIMITS = { files: 40, fileBytes: 200_000 };
@@ -205,6 +211,61 @@ export function octokitApi(octokit: (repo: string) => Promise<Octokit>): GitHubA
         return (await gh.rest.repos.getCollaboratorPermissionLevel({ ...split(repo), username: login })).data.permission;
       } catch {
         return "none";
+      }
+    },
+    async compareDiff(repo, baseSha, headSha) {
+      const gh = await octokit(repo);
+      try {
+        const { data } = await gh.rest.repos.compareCommitsWithBasehead({
+          ...split(repo),
+          basehead: `${baseSha}...${headSha}`,
+          mediaType: { format: "diff" },
+        });
+        return String(data);
+      } catch {
+        return null;
+      }
+    },
+    async pullReviews(repo, pull) {
+      const gh = await octokit(repo);
+      try {
+        const reviews = await gh.paginate(gh.rest.pulls.listReviews, { ...split(repo), pull_number: pull, per_page: 100 });
+        const out: HumanApproval[] = [];
+        for (const r of reviews) {
+          const state =
+            r.state === "APPROVED"
+              ? "approved"
+              : r.state === "CHANGES_REQUESTED"
+                ? "changes_requested"
+                : r.state === "DISMISSED"
+                  ? "dismissed"
+                  : null;
+          if (!state || !r.user?.login || !r.commit_id) continue;
+          out.push({
+            login: r.user.login,
+            commitSha: r.commit_id,
+            state,
+            isBot: r.user.type === "Bot",
+            submittedAt: r.submitted_at ?? new Date(0).toISOString(),
+            reason: r.body?.trim() || null,
+          });
+        }
+        return out;
+      } catch {
+        return [];
+      }
+    },
+    async commitAuthor(repo, sha) {
+      const gh = await octokit(repo);
+      try {
+        const { data } = await gh.rest.repos.getCommit({ ...split(repo), ref: sha });
+        return {
+          name: data.commit.author?.name ?? data.commit.committer?.name ?? undefined,
+          email: data.commit.author?.email ?? data.commit.committer?.email ?? undefined,
+          login: data.author?.login ?? data.committer?.login ?? undefined,
+        };
+      } catch {
+        return null;
       }
     },
   };

@@ -42,6 +42,9 @@ export async function startLocalAskWithAI(port = Number(process.env.ASKWITHAI_E2
         BETTER_AUTH_URL: url,
         BETTER_AUTH_SECRET: "pullup-e2e-secret-0123456789abcdef0123456789abcdef",
         WITHAI_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        // A developer's AskWithAI .env.local may point background work at an
+        // Inngest server that is not running here; run it inline instead.
+        INNGEST_DISABLED: "1",
       },
       stdio: "ignore",
       detached: true,

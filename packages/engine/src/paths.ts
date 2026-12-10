@@ -41,8 +41,24 @@ export const SENSITIVE_CATEGORIES = {
   payments: { label: "Payment code", globs: ["**/payments/**", "**/billing/**", "**/*payment*.*"] },
   secrets: { label: "Secrets and environment files", globs: ["**/*.pem", "**/*.key", "**/.env*"] },
   ci: { label: "CI configuration", globs: [".github/workflows/**", ".github/actions/**", ".pullup/**"] },
+  agent_policy: {
+    label: "Agent and review policy",
+    globs: [".claude/skills/steward/SKILL.md", ".claude/skills/**", "REVIEW.md"],
+  },
 } as const;
 export type SensitiveCategory = keyof typeof SENSITIVE_CATEGORIES;
+
+/** Executable agent instructions and review policy files: never qualify as Low-risk docs. */
+export const AGENT_INSTRUCTION_GLOBS = [
+  ".claude/**",
+  ".agents/**",
+  "**/SKILL.md",
+  "CLAUDE.md",
+  "AGENTS.md",
+  "REVIEW.md",
+  ".pullup/**",
+  "**/rubrics/**",
+] as const;
 
 /** Test files, from PullUp's low-risk "test" list. */
 export const TEST_GLOBS = ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "test/**", "tests/**", "**/test_*.py", "**/*_test.go"];

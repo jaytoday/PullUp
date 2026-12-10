@@ -45,13 +45,132 @@ export async function askAskWithAI(input: AssessInput, o: DecideOptions): Promis
   const client = askwithaiClient(env, o.fetch);
   const runtime = runtimeRef(env);
   if (!client || !runtime) return failed("askwithai", "ASKWITHAI_API_KEY and PULLUP_RUNTIME are not set");
-  // Big sensitive changes always get a second opinion, whatever the fast tier says.
-  const decide = createDecision<z.infer<typeof schema>, AssessInput>(client, { runtime, schema, escalateIf: (c) => c.blastRadius > 200 });
+  // Big sensitive changes, High-risk changes, or Deep review depth always get deeper verification.
+  const decide = createDecision<z.infer<typeof schema>, AssessInput>(client, {
+    runtime,
+    schema,
+    escalateIf: (c) => c.blastRadius > 200 || c.reviewDepth === "deep" || c.riskTier === "high",
+  });
   try {
     const r = await decide(input, { traceId: o.traceId, requestId: o.requestId, idempotencyKey: o.requestId, waitForMs: Number(env.PULLUP_DECIDE_WAIT_MS ?? 5000) });
     return r.decision ? fromDecision(r.decision) : failed("askwithai", "no decision record");
   } catch (e) {
     if (e instanceof DecisionNotReadyError) return fromDecision(e.decision);
     return failed("askwithai", (e as Error).message);
+  }
+}
+
+export interface ReapprovalInput {
+  repository: string;
+  headSha: string;
+  priorApprovedSha: string;
+  reviewerComments: string[];
+  incrementalDiff: string;
+  pushedByBot: boolean;
+  riskTier: "medium";
+  blastRadius: number;
+}
+
+export interface ReapprovalAnswer {
+  preserve: boolean;
+  decisionId: string | null;
+  answeredBy: string | null;
+  synthetic: boolean;
+  reason: string;
+}
+
+const reapprovalSchema = z.object({
+  reapproval_needed: z.enum(["require_reapproval", "preserve_approval"]),
+});
+
+/**
+ * Ask AskWithAI whether a scoped follow-up commit (for example from PR Steward)
+ * stays strictly within prior reviewer comments and can carry over an existing
+ * Medium-risk human approval. Always fails closed to `preserve: false` on any
+ * error, pending review, non-final answer, or synthetic answer in Enforce mode.
+ */
+export async function askReapprovalNeeded(
+  input: ReapprovalInput,
+  o: DecideOptions & { mode: "report_only" | "enforce" },
+): Promise<ReapprovalAnswer> {
+  const env = o.env ?? process.env;
+  const client = askwithaiClient(env, o.fetch);
+  const runtime = runtimeRef(env);
+  if (!client || !runtime) {
+    return {
+      preserve: false,
+      decisionId: null,
+      answeredBy: null,
+      synthetic: false,
+      reason: "AskWithAI is not configured for semantic re-approval checks.",
+    };
+  }
+  const decide = createDecision<z.infer<typeof reapprovalSchema>, Record<string, unknown>>(client, {
+    runtime,
+    schema: reapprovalSchema,
+  });
+  const payload = {
+    concern: "sensitive_change",
+    repository: input.repository,
+    headSha: input.headSha,
+    title: `Scoped follow-up after approval on ${input.priorApprovedSha.slice(0, 7)}`,
+    body: [
+      `Prior approved commit: ${input.priorApprovedSha}`,
+      `Pushed by bot/steward: ${input.pushedByBot ? "yes" : "no"}`,
+      ...(input.reviewerComments.length ? [`Reviewer comments:\n${input.reviewerComments.join("\n---\n")}`] : []),
+    ].join("\n\n"),
+    evidence: [
+      {
+        source: "diff",
+        where: `${input.priorApprovedSha.slice(0, 7)}...${input.headSha.slice(0, 7)}`,
+        text: input.incrementalDiff.slice(0, 4000),
+      },
+    ],
+    blastRadius: input.blastRadius,
+    trustedAuthor: true,
+    changeSurface: "product",
+    riskTier: input.riskTier,
+    reviewDepth: "standard",
+    reviewRound: 2,
+    circuitBreakerTripped: false,
+  };
+  try {
+    const r = await decide(payload, {
+      traceId: o.traceId,
+      requestId: o.requestId,
+      idempotencyKey: o.requestId,
+      waitForMs: Number(env.PULLUP_DECIDE_WAIT_MS ?? 5000),
+    });
+    const d = r.decision;
+    const q = d?.decisions.reapproval_needed;
+    const final = d?.status === "decided" && !!q?.final;
+    const synthetic = !!d?.synthetic;
+    if (!d || !final || (o.mode === "enforce" && synthetic)) {
+      return {
+        preserve: false,
+        decisionId: d?.id ?? null,
+        answeredBy: q?.answeredBy ?? null,
+        synthetic,
+        reason: "Re-approval check was not final or was simulated; requiring fresh human approval.",
+      };
+    }
+    const preserve = q?.answer === "preserve_approval";
+    return {
+      preserve,
+      decisionId: d.id,
+      answeredBy: q?.answeredBy ?? null,
+      synthetic,
+      reason: preserve
+        ? `AskWithAI confirmed the follow-up commit stayed within scope (${q?.answeredBy ?? "askwithai"}).`
+        : "AskWithAI requested fresh human re-approval for this follow-up commit.",
+    };
+  } catch (e) {
+    return {
+      preserve: false,
+      decisionId: null,
+      answeredBy: null,
+      synthetic: false,
+      reason: `Re-approval check failed (${(e as Error).message}); requiring fresh human approval.`,
+    };
   }
 }

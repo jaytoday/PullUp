@@ -7,7 +7,16 @@ import { auth } from "@/lib/auth";
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  if (pathname === "/" || pathname === "/login") return NextResponse.next();
+  if (
+    pathname === "/" ||
+    pathname === "/login" ||
+    pathname === "/SKILL.md" ||
+    pathname === "/skill.md" ||
+    pathname.startsWith("/agents/") ||
+    pathname.startsWith("/.well-known/")
+  ) {
+    return NextResponse.next();
+  }
   const session = await auth.api.getSession({ headers: request.headers });
   if (session) return NextResponse.next();
   const login = new URL("/login", request.url);

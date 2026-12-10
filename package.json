@@ -23,11 +23,17 @@
     "demo:compare": "tsx --env-file-if-exists=.env.local scripts/demo-compare.ts",
     "parity": "tsx --env-file-if-exists=.env.local scripts/parity.ts",
     "askwithai:sync": "sh scripts/askwithai-sync.sh",
-    "demo:evidence": "tsx --env-file-if-exists=.env.local scripts/demo-evidence.ts"
+    "demo:evidence": "tsx --env-file-if-exists=.env.local scripts/demo-evidence.ts",
+    "pullup": "tsx src/cli/index.ts"
+  },
+  "bin": {
+    "pullup": "./src/cli/index.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.102",
     "@anthropic-ai/claude-agent-sdk": "^0.3.325",
+    "@askwithai/cli-kit": "file:../askwithai-kit/packages/cli-kit",
+    "@askwithai/investigator": "file:../askwithai-kit/packages/investigator",
     "@askwithai/react": "file:vendor/askwithai-react-0.1.0.tgz",
     "@askwithai/sdk": "^0.4.0",
     "@parcha/agentrun-dsl": "0.1.0-beta.41",
@@ -35,11 +41,12 @@
     "@astryxdesign/core": "0.7.14",
     "@astryxdesign/lab": "0.7.15-canary.gf890983",
     "@libsql/client": "^0.17.3",
+    "@pullup/cli": "workspace:*",
     "@pullup/engine": "workspace:*",
     "@pullup/github": "workspace:*",
     "@stylexjs/stylex": "^0.19.0",
     "ai": "^7.0.138",
-    "astryx-themes": "github:jaytoday/astryx-themes#b8667cb",
+    "astryx-themes": "file:../astryx-themes",
     "better-auth": "^1.6.18",
     "drizzle-orm": "^0.45.2",
     "next": "16.3.6",

@@ -1,4 +1,4 @@
-import { matchesAny, type PullInfo } from "@pullup/engine";
+import { type CommitAuthor, type HumanApproval, matchesAny, type PullInfo } from "@pullup/engine";
 import type { CheckRunCall, CommentCall, GitHubApi, JobInfo, RerunCall, WorkflowRunInfo } from "./api";
 
 /** An in-memory GitHub for tests: set the repository's state, then read what PullUp sent. */
@@ -24,6 +24,12 @@ export class FakeGitHub implements GitHubApi {
   pulls = new Map<string, PullInfo>();
   /** Files per repository on the default branch, and per `${repo}@${sha}` on a commit. */
   files = new Map<string, Record<string, string>>();
+  /** Commit-range diffs keyed by `${repo}:${baseSha}..${headSha}` (for diff-only re-review). */
+  compareDiffs = new Map<string, string>();
+  /** Pull-request reviews keyed by `${repo}#${pull}` (for commit-pinned approvals). */
+  reviews = new Map<string, HumanApproval[]>();
+  /** Commit author metadata keyed by `${repo}@${sha}` (for steward/bot commit detection). */
+  commitAuthors = new Map<string, CommitAuthor>();
 
   async defaultBranchConfig(repo: string) {
     this.calls.push("defaultBranchConfig");
@@ -104,5 +110,17 @@ export class FakeGitHub implements GitHubApi {
   async permission(_repo: string, login: string) {
     this.calls.push("permission");
     return this.permissions.get(login) ?? "none";
+  }
+  async compareDiff(repo: string, baseSha: string, headSha: string) {
+    this.calls.push("compareDiff");
+    return this.compareDiffs.get(`${repo}:${baseSha}..${headSha}`) ?? null;
+  }
+  async pullReviews(repo: string, pull: number) {
+    this.calls.push("pullReviews");
+    return this.reviews.get(`${repo}#${pull}`) ?? [];
+  }
+  async commitAuthor(repo: string, sha: string) {
+    this.calls.push("commitAuthor");
+    return this.commitAuthors.get(`${repo}@${sha}`) ?? null;
   }
 }

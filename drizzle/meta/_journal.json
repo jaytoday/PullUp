@@ -8,6 +8,27 @@
       "when": 1794787305477,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795632817214,
+      "tag": "0001_free_kate_bishop",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795666107427,
+      "tag": "0002_strange_zaladane",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795667714557,
+      "tag": "0003_moaning_may_parker",
+      "breakpoints": true
     }
   ]
 }

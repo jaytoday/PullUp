@@ -1,4 +1,4 @@
-import type { Attempt, CiRun, Conclusion, Config, Job } from "@pullup/engine";
+import type { Attempt, CiRun, Conclusion, Config, Job, RepoInstructions } from "@pullup/engine";
 import { type GitHubApi, type JobInfo, REPORTS_ARTIFACT, type WorkflowRunInfo } from "./api";
 import { junitFailures } from "./junit";
 
@@ -75,6 +75,22 @@ export async function collectRun(api: GitHubApi, input: { repo: string; headSha:
   if (!readReports) notes.push(`No ${REPORTS_ARTIFACT} artifact with JUnit reports: failing test names are unknown, so a failure that was not rerun counts as hard and the known-flaky list cannot match.`);
   const diff = pull === null ? "" : await api.pullDiff(repo, pull);
   const pullInfo = pull === null ? null : await api.pullInfo(repo, pull).catch(() => null);
+  const headCommitAuthor = api.commitAuthor ? await api.commitAuthor(repo, headSha).catch(() => null) : null;
   if (pull !== null && !pullInfo) notes.push("Could not read the pull request's title, body and labels.");
-  return { state: "ready", run: { repo, headSha, jobs, diff, pull: pullInfo }, notes, rerunnable };
+  return { state: "ready", run: { repo, headSha, jobs, diff, pull: pullInfo, headCommitAuthor }, notes, rerunnable };
+}
+
+/**
+ * Reads `CLAUDE.md` and `REVIEW.md` strictly from the repository's default
+ * branch, never from the pull request branch (Safety Invariant #1).
+ */
+export async function readDefaultBranchInstructions(api: GitHubApi, repo: string): Promise<RepoInstructions> {
+  try {
+    const files = await api.readFiles(repo, { defaultBranch: true }, ["CLAUDE.md", "REVIEW.md"]);
+    const claudeMd = files.find((f) => f.path === "CLAUDE.md")?.text ?? null;
+    const reviewMd = files.find((f) => f.path === "REVIEW.md")?.text ?? null;
+    return { claudeMd, reviewMd, sourceRef: "default branch" };
+  } catch {
+    return { claudeMd: null, reviewMd: null, sourceRef: "default branch" };
+  }
 }

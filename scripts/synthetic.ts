@@ -19,8 +19,20 @@ export const SYNTHETIC_REPO = "acme/shop";
 export const SYNTHETIC_CONFIG: ConfigInput = {
   requiredWorkflows: ["ci"],
   flaky: { knownTests: ["checkout.spec.ts > shows confirmation", "search.spec.ts > suggests results"] },
-  reviewers: ["sam-reviewer"],
+  reviewers: ["sam-reviewer", "priya-lead"],
+  trustedAuthors: ["alice", "bao", "carmen"],
+  reviewDepth: "standard",
 };
+
+export const SYNTHETIC_CLAUDE_MD = `# CLAUDE.md
+- Run \`pnpm typecheck && pnpm test\` before opening a pull request.
+- Keep database migrations additive and backwards-compatible; never drop columns in a single release.
+- New product features should ship behind \`isFeatureEnabled(...)\` flags so rollback is instant.`;
+
+export const SYNTHETIC_REVIEW_MD = `# REVIEW.md
+- Always flag session or cookie TTL increases in \`src/auth/**\` as Security findings.
+- Always flag removed permission checks or weakened test assertions as blocking.
+- Call out the whole class of bug at once rather than trickling findings across rounds.`;
 
 export interface SyntheticPull {
   id: string;

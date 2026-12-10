@@ -26,7 +26,7 @@ async function main() {
   await migrateDb();
   const client = askwithaiClient(env);
   const runtime = runtimeRef(env);
-  if (!client || !runtime) throw new Error("Set ASKWITHAI_URL, ASKWITHAI_API_KEY and PULLUP_RUNTIME (owner/ci-review) in .env.local first. See docs/adopting-askwithai.md.");
+  if (!client || !runtime) throw new Error("Set ASKWITHAI_URL, ASKWITHAI_API_KEY and PULLUP_RUNTIME (owner/ci-review) in .env.local first. See docs/agent-and-askwithai/adopting-askwithai.md.");
   const base = (env.ASKWITHAI_URL ?? "http://localhost:3700").replace(/\/+$/, "");
   if (process.argv.includes("--fresh")) console.log("Cleared", (await resetDemo()).cleared, "demo runs.");
 

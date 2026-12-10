@@ -1,0 +1,389 @@
+/* Landing page layout and subtle motion, built on Astryx Cyanotype tokens. */
+
+.pullup-shell {
+  min-block-size: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.pullup-main {
+  flex: 1;
+  overflow-x: clip;
+  min-inline-size: 0;
+}
+
+/* Brand wordmark and navigation links, matching askwith.ai's TopNav rhythm. */
+.pullup-logo {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px 6px 4px;
+  letter-spacing: 0.04em;
+}
+
+.pullup-logo-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.pullup-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  transition: color 0.15s ease;
+}
+
+.pullup-nav-link:hover {
+  color: var(--color-text-primary);
+}
+
+.pullup-section {
+  max-inline-size: 1180px;
+  margin-inline: auto;
+  padding-block: 64px;
+  padding-inline: 20px;
+}
+
+.pullup-section-header {
+  max-inline-size: 68ch;
+  text-wrap: pretty;
+}
+
+.pullup-section-header h2,
+.pullup-hero-text h1 {
+  text-wrap: balance;
+}
+
+/* Hero over the interactive Cyanotype canvas grid. */
+.pullup-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+}
+
+.pullup-hero-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 58%, transparent);
+  mask-image: linear-gradient(to bottom, #000 58%, transparent);
+}
+
+.pullup-hero-grid-canvas {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: block;
+}
+
+.pullup-hero > .pullup-section {
+  position: relative;
+  z-index: 1;
+  padding-block-start: 104px;
+  padding-block-end: 84px;
+}
+
+.pullup-hero-text {
+  max-inline-size: 860px;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.pullup-hero-subtitle {
+  max-inline-size: 62ch;
+  text-wrap: pretty;
+}
+
+.pullup-powered-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-background-muted);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.pullup-powered-pill-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pullup-powered-pill:hover {
+  border-color: var(--color-accent);
+}
+
+/* Subtle light sweep across the hero eyebrow (pure CSS, stops with reduced motion). */
+.pullup-shiny-text {
+  --shiny-width: 120px;
+  color: var(--color-text-accent);
+  background-image: linear-gradient(
+    to right,
+    transparent,
+    var(--color-text-primary) 50%,
+    transparent
+  );
+  background-size: var(--shiny-width) 100%;
+  background-position: 0 0;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: pullup-shiny 8s infinite;
+}
+
+@keyframes pullup-shiny {
+  0%,
+  90%,
+  100% {
+    background-position: calc(-100% - var(--shiny-width)) 0;
+  }
+  30%,
+  60% {
+    background-position: calc(100% + var(--shiny-width)) 0;
+  }
+}
+
+/* Trust / pillar strip directly below the hero, echoing askwith.ai's provider band. */
+.pullup-pillars {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding-block: 8px 56px;
+  padding-inline: 20px;
+}
+
+.pullup-pillars-row {
+  display: flex;
+  flex-wrap: wrap;
+  flex-wrap: balance;
+  justify-content: center;
+  align-items: center;
+  gap: 16px 36px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pullup-pillar-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-secondary);
+}
+
+/* Interactive scenario walkthrough. */
+.pullup-walkthrough-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.pullup-walkthrough-card {
+  border: 1px solid var(--color-border);
+}
+
+.pullup-walkthrough-grid {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .pullup-walkthrough-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}
+
+.pullup-walkthrough-pane {
+  min-inline-size: 0;
+}
+
+/* Coding agent setup section on the landing page. */
+.pullup-agent-grid {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .pullup-agent-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+}
+
+.pullup-agent-examples {
+  border: 1px solid var(--color-border);
+}
+
+.pullup-agent-quote {
+  padding: 12px 14px;
+  border-radius: var(--radius-control, 8px);
+  border: 1px solid var(--color-border);
+  background: var(--color-background-muted);
+}
+
+/* Benefit cards: consistent border and subtle accent on hover. */
+.pullup-benefit-card {
+  border: 1px solid var(--color-border);
+  block-size: 100%;
+  transition: border-color 0.2s ease;
+}
+
+.pullup-benefit-card:hover {
+  border-color: var(--color-border-emphasized);
+}
+
+/* Three-step adoption timeline + AskWithAI card, matching askwith.ai's home-steps layout. */
+.pullup-adopt-layout {
+  display: grid;
+  gap: 48px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1080px) {
+  .pullup-adopt-layout {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    align-items: center;
+  }
+}
+
+.pullup-timeline {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  max-inline-size: 720px;
+}
+
+.pullup-timeline-track {
+  position: absolute;
+  inset-inline-start: 19px;
+  inset-block-start: 20px;
+  inset-block-end: 20px;
+  inline-size: 2px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to bottom,
+    var(--color-accent),
+    var(--color-border-emphasized)
+  );
+}
+
+.pullup-timeline-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.pullup-timeline-number {
+  position: relative;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-family-code, monospace);
+  font-weight: 700;
+  color: var(--color-text-accent);
+  background: var(--color-background-body);
+  border: 2px solid var(--color-accent);
+}
+
+/* Glowing AskWithAI showcase card (pure CSS shine border, stops with reduced motion). */
+.pullup-askwithai-card {
+  position: relative;
+  border-radius: var(--radius-container);
+}
+
+.pullup-askwithai-card-inner {
+  cursor: pointer;
+  text-align: center;
+  border: 1px solid var(--color-border);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.pullup-askwithai-card-inner:hover {
+  background-color: var(--color-background-muted);
+  border-color: var(--color-accent);
+}
+
+.pullup-shine-border {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1.5px;
+  background-image: radial-gradient(
+    transparent,
+    transparent,
+    var(--color-accent),
+    var(--color-info),
+    transparent,
+    transparent
+  );
+  background-size: 300% 300%;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: pullup-shine 14s infinite linear;
+}
+
+@keyframes pullup-shine {
+  0% {
+    background-position: 0% 0%;
+  }
+  50% {
+    background-position: 100% 100%;
+  }
+  100% {
+    background-position: 0% 0%;
+  }
+}
+
+.pullup-footer {
+  max-inline-size: 1180px;
+  inline-size: 100%;
+  margin-inline: auto;
+  padding-block: 36px;
+  padding-inline: 20px;
+}
+
+@media (max-width: 820px) {
+  .pullup-nav-center {
+    display: none;
+  }
+  .pullup-section {
+    padding-block: 44px;
+    padding-inline: 16px;
+  }
+  .pullup-hero > .pullup-section {
+    padding-block-start: 68px;
+    padding-block-end: 56px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pullup-shiny-text,
+  .pullup-shine-border {
+    animation: none;
+  }
+  .pullup-shiny-text {
+    background-image: none;
+  }
+}

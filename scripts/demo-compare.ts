@@ -7,7 +7,7 @@ import { readPackage } from "./package-files";
 
 /**
  * `pnpm demo:compare`: the holdout and hard splits of askwithai/tests/cases.jsonl
- * through three configurations, written to docs/results.md:
+ * through three configurations, written to docs/demo/results.md:
  *
  *   Decision model only            the fast tier's own answer (parity)
  *   Reasoning model on everything  a runtime whose only tier is the reasoning model
@@ -110,7 +110,7 @@ async function main() {
     ? "> **Simulated engines.** Shows how the system behaves, not how good real models are. Every case is synthetic (from `pnpm generate-data`) and every answer came from AskWithAI's demo engines."
     : `> **Measured on synthetic data**, n = up to ${MAX_PER_SPLIT} per split, with real models. The cases are synthetic; the answers and costs are real.`;
   writeFileSync(
-    "docs/results.md",
+    "docs/demo/results.md",
     `# Results: three ways to decide
 
 Back to the [overview](README.md). Written by \`pnpm demo:compare\` on ${new Date().toISOString().slice(0, 10)}.
@@ -126,7 +126,7 @@ ${rows.join("\n")}
 - The **hard** split holds cases whose wording points the wrong way. AskWithAI's own first measured run met its expected-loss goal on the standard holdout but not on the hard split, so both are reported.
 `,
   );
-  console.log("\nWrote docs/results.md");
+  console.log("\nWrote docs/demo/results.md");
 }
 
 main().catch((e) => {

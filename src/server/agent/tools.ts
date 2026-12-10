@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { assessInput, type ConcernCase, type Config, type HardFailure, type ParsedCiRun, parseDiff, quoteChecksOut } from "@pullup/engine";
+import { assessInput, type AssessInputExtra, type ConcernCase, type Config, type HardFailure, type ParsedCiRun, parseDiff, quoteChecksOut } from "@pullup/engine";
 import type { ProviderAnswer } from "../decide";
 
 /**
@@ -32,6 +32,8 @@ export interface AgentContext {
   readFile?: (path: string) => Promise<string | null>;
   /** Rerun a required workflow's failed jobs (only when `flaky.rerun` is on). */
   rerun?: (workflow: string) => Promise<string>;
+  /** Risk tier, review depth, round, circuit breaker, and default-branch instructions forwarded to AskWithAI. */
+  assessExtra?: AssessInputExtra;
 }
 
 export interface ToolSpec {
@@ -167,7 +169,7 @@ export class AgentSession {
     if (!c) return this.refuse("assess", { concern }, "Code did not flag this concern.");
     const done = this.answers.get(concern);
     if (done) return this.refuse("assess", { concern }, `Already assessed: ${done.answer ?? done.status}.`);
-    const input = assessInput(c, this.ctx.run);
+    const input = assessInput(c, this.ctx.run, this.ctx.assessExtra);
     const kept = extraQuotes.filter((q) => quoteChecksOut({ quote: q }, this.ctx.run));
     for (const q of kept) input.evidence.push({ source: "diff", where: "agent quote", text: q });
     const answer = await this.ctx.assess(c, input);

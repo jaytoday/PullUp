@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Badge } from "@astryxdesign/core/Badge";
@@ -9,18 +10,21 @@ import { HStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { ToastViewport } from "@astryxdesign/core/Toast";
 import { TopNav } from "@astryxdesign/core/TopNav";
+import { AgentSetupDialog } from "@/components/agent-setup/agent-setup-dialog";
 
 export const NAV = [
   { href: "/runs", label: "Runs", icon: "▤" },
-  { href: "/decisions", label: "Decisions", icon: "◇" },
   { href: "/reviews", label: "Reviews", icon: "◎" },
   { href: "/quality", label: "Quality", icon: "▲" },
   { href: "/settings", label: "Settings", icon: "⚙" },
+  { href: "/decisions", label: "Decisions", icon: "◇" },
 ];
 
 export function PullUpShell({ email, demo, children }: { email: string; demo: boolean; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [agentDialogOpen, setAgentDialogOpen] = useState(false);
+
   const signOut = async () => {
     await fetch("/api/auth/sign-out", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     router.push("/login");
@@ -40,6 +44,13 @@ export function PullUpShell({ email, demo, children }: { email: string; demo: bo
       endContent={
         <HStack gap={2} vAlign="center">
           {demo && <Badge variant="warning" label="DEMO MODE · SYNTHETIC DATA" data-testid="demo-badge" />}
+          <Button
+            label="Coding Agent Setup"
+            variant="secondary"
+            size="sm"
+            onClick={() => setAgentDialogOpen(true)}
+            data-testid="topnav-coding-agent-setup"
+          />
           <Text type="supporting" color="secondary">
             {email}
           </Text>
@@ -53,6 +64,7 @@ export function PullUpShell({ email, demo, children }: { email: string; demo: bo
       <AppShell sideNav={sideNav} topNav={topNav} mobileNav={{ hasToggle: true, content: sideNav }} contentPadding={4}>
         {children}
       </AppShell>
+      <AgentSetupDialog isOpen={agentDialogOpen} onOpenChange={setAgentDialogOpen} />
       <ToastViewport />
     </>
   );

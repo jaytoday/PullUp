@@ -3,8 +3,8 @@ import { after, NextResponse } from "next/server";
 import { db } from "@/lib/db/client";
 import { and, eq } from "drizzle-orm";
 import { deliveries, runs } from "@/lib/db/schema";
-import { noteMerged, noteReverted, revertedPull } from "@/server/outcomes";
-import { answerFromGithub, latestRunForPull, liveDeps, noteWorkflowFinished, parsePullupCommand, processRun } from "@/server/pipeline";
+import { noteMerged, processFollowUpText } from "@/server/outcomes";
+import { answerFromGithub, latestRunForPull, liveDeps, noteWorkflowFinished, parsePullupCommand, processRun, recordHumanApproval } from "@/server/pipeline";
 
 /**
  * GitHub App webhook. Only signed deliveries are accepted, each delivery id is
@@ -53,16 +53,102 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true }, { status: 202 });
   }
 
-  // Outcomes: a merge, and a merged revert ("Reverts owner/repo#123").
+  // Commit-pinned human pull-request reviews. Bots, the author, and people without
+  // reviewer standing are rejected in recordHumanApproval (and bots again in @pullup/engine).
+  if (event === "pull_request_review") {
+    const payload = JSON.parse(body) as {
+      action: string;
+      review: { state: string; commit_id?: string | null; body?: string | null; submitted_at?: string | null; user?: { login: string; type?: string } };
+      pull_request: { number: number; user?: { login: string } };
+      repository: { full_name: string };
+    };
+    const rawState = payload.review.state?.toUpperCase();
+    const mapped =
+      rawState === "APPROVED" ? "approved" : rawState === "CHANGES_REQUESTED" ? "changes_requested" : rawState === "DISMISSED" ? "dismissed" : null;
+    if (!mapped || !payload.review.user?.login || payload.review.user.type === "Bot") {
+      return NextResponse.json({ ok: true, ignored: "not a human approval review" });
+    }
+    // An approval is pinned to the commit it reviewed; without one, it must not count for the current head.
+    if (!payload.review.commit_id) return NextResponse.json({ ok: true, ignored: "review has no commit" });
+    const commitSha = payload.review.commit_id;
+    const run = await latestRunForPull(payload.repository.full_name, payload.pull_request.number);
+    if (!run) return NextResponse.json({ ok: true, ignored: "unknown run" });
+    after(() =>
+      recordHumanApproval(
+        run.id,
+        {
+          login: payload.review.user!.login,
+          commitSha,
+          state: mapped,
+          isBot: payload.review.user!.type === "Bot",
+          submittedAt: payload.review.submitted_at ?? new Date().toISOString(),
+          reason: payload.review.body?.trim() || null,
+        },
+        liveDeps(),
+        // recordHumanApproval checks the reviewer is a listed reviewer or has write access, and is not the author.
+        { source: "github", author: payload.pull_request.user?.login ?? null },
+      ),
+    );
+    return NextResponse.json({ ok: true }, { status: 202 });
+  }
+
+  // Outcomes: a merge, a merged revert ("Reverts owner/repo#123"), or a follow-up fix pull request.
   if (event === "pull_request") {
-    const payload = JSON.parse(body) as { action: string; pull_request: { number: number; merged?: boolean; merged_at?: string | null; body?: string | null }; repository: { full_name: string } };
+    const payload = JSON.parse(body) as {
+      action: string;
+      pull_request: {
+        number: number;
+        merged?: boolean;
+        merged_at?: string | null;
+        merge_commit_sha?: string | null;
+        head?: { sha?: string | null };
+        title?: string | null;
+        body?: string | null;
+      };
+      repository: { full_name: string };
+    };
     if (payload.action !== "closed" || !payload.pull_request.merged) return NextResponse.json({ ok: true, ignored: payload.action });
     const repo = payload.repository.full_name;
     const at = new Date(payload.pull_request.merged_at ?? Date.now());
-    await noteMerged(repo, payload.pull_request.number, at);
-    const original = revertedPull(payload.pull_request.body ?? "", repo);
-    if (original !== null) after(() => noteReverted(repo, original, at, liveDeps()));
+    await noteMerged(repo, payload.pull_request.number, at, payload.pull_request.merge_commit_sha ?? null);
+    const text = [payload.pull_request.title ?? "", payload.pull_request.body ?? ""].filter(Boolean).join("\n\n");
+    const fixCommitSha =
+      payload.pull_request.merge_commit_sha ?? payload.pull_request.head?.sha ?? `pr-${payload.pull_request.number}`;
+    if (text) {
+      after(() =>
+        processFollowUpText(
+          { repo, text, fixCommitSha, fixPull: payload.pull_request.number, at },
+          liveDeps(),
+        ),
+      );
+    }
     return NextResponse.json({ ok: true }, { status: 202 });
+  }
+
+  // Outcomes: commits pushed to the default branch that revert or fix an earlier merged commit.
+  if (event === "push") {
+    const payload = JSON.parse(body) as {
+      ref?: string;
+      repository: { full_name: string; default_branch?: string };
+      commits?: Array<{ id: string; message: string; timestamp?: string }>;
+    };
+    const defaultBranch = payload.repository.default_branch ?? "main";
+    if (payload.ref !== `refs/heads/${defaultBranch}`) {
+      return NextResponse.json({ ok: true, ignored: "non-default branch" });
+    }
+    const repo = payload.repository.full_name;
+    const commits = payload.commits ?? [];
+    if (commits.length) {
+      after(async () => {
+        const deps = liveDeps();
+        for (const c of commits) {
+          if (!c.id || !c.message) continue;
+          const at = c.timestamp ? new Date(c.timestamp) : new Date();
+          await processFollowUpText({ repo, text: c.message, fixCommitSha: c.id, at }, deps);
+        }
+      });
+    }
+    return NextResponse.json({ ok: true, commits: commits.length }, { status: 202 });
   }
   return NextResponse.json({ ok: true, ignored: event });
 }

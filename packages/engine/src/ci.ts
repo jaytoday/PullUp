@@ -41,6 +41,13 @@ export const pullInfoSchema = z.object({
 });
 export type PullInfo = z.infer<typeof pullInfoSchema>;
 
+export const commitAuthorSchema = z.object({
+  name: z.string().optional(),
+  email: z.string().optional(),
+  login: z.string().optional(),
+});
+export type CommitAuthor = z.infer<typeof commitAuthorSchema>;
+
 export const ciRunSchema = z.object({
   repo: z.string(),
   headSha: z.string(),
@@ -48,6 +55,8 @@ export const ciRunSchema = z.object({
   /** The pull request's unified diff against its base. */
   diff: z.string().default(""),
   pull: pullInfoSchema.nullable().default(null),
+  /** Git author/committer of the head commit, when collected (used to detect steward/bot pushes). */
+  headCommitAuthor: commitAuthorSchema.nullable().optional(),
 });
 export type CiRun = z.input<typeof ciRunSchema>;
 export type ParsedCiRun = z.infer<typeof ciRunSchema>;

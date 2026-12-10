@@ -1,4 +1,4 @@
-# PullUp's decision runtime: "is this concern safe to merge?"
+# PullUp's decision runtime: risk-tiered CI, bug, and security review powered by AskWithAI.
 # The domain knowledge lives here and in rubrics/, reviewed like code.
 # Push with: npx askwithai push askwithai --runtime <owner>/ci-review
 apiVersion: withai/v1
@@ -6,7 +6,7 @@ kind: DecisionRuntime
 metadata:
   slug: ci-review
   name: PullUp CI review
-  description: Judges one CI concern (a flaky retry, deleted or weakened tests, a sensitive change) as risky or safe to merge.
+  description: Judges pull request CI hygiene, bug severity, and security risk with risk-weighted routing, Council verification, and Precedent Cache.
 spec:
   inputSchema:
     type: object
@@ -36,6 +36,37 @@ spec:
         description: Changed lines in sensitive paths (sign-in, payments, migrations, CI config), capped at 500.
         retainForRouting: true
       diffTruncated: { type: boolean }
+      trustedAuthor:
+        type: boolean
+        description: Whether the pull request author is a human on the repository's trusted authors list.
+        retainForRouting: true
+      changeSurface:
+        type: string
+        enum: [docs_or_flag, product, sensitive]
+        description: Coarse surface of the change (documentation/feature-flagged, ordinary product code, or sensitive area).
+        retainForRouting: true
+      riskTier:
+        type: string
+        enum: [low, medium, high]
+        description: Risk tier assigned from the change surface, blast radius, and trusted author status.
+        retainForRouting: true
+      reviewDepth:
+        type: string
+        enum: [quick, standard, deep]
+        description: Repository review depth setting. Deep enables the multi-model Council tier for high-stakes findings.
+        retainForRouting: true
+      reviewRound:
+        type: integer
+        minimum: 1
+        description: Automated review round number on this pull request (1 = full diff, 2+ = diff-only re-review).
+        retainForRouting: true
+      circuitBreakerTripped:
+        type: boolean
+        description: Whether PullUp's automatic revert-rate circuit breaker is currently active for this repository.
+        retainForRouting: true
+      repoInstructions:
+        type: string
+        description: Excerpt from default-branch REVIEW.md and CLAUDE.md instructions (never read from the PR branch).
       known_flaky:
         type: boolean
         description: Whether the failing test is on the repository's known-flaky list (PullUp answers this when asked).
@@ -49,6 +80,12 @@ spec:
       - { source: diff, where: "src/auth/session.ts:1", text: "const SESSION_TTL_SECONDS = 86400 * 30;" }
     blastRadius: 2
     diffTruncated: false
+    trustedAuthor: true
+    changeSurface: sensitive
+    riskTier: medium
+    reviewDepth: standard
+    reviewRound: 1
+    circuitBreakerTripped: false
   redactPaths: []
   questions:
     - key: merge_risk
@@ -58,31 +95,104 @@ spec:
       labelDescriptions:
         risky: The concern points at a real problem that a reviewer should block or look at before merging.
         safe: The concern is explained by something harmless (the test environment, a removed feature, logging or an easily undone change).
+    - key: ci_hygiene
+      type: binary
+      prompt: Does this change weaken tests, hide a real failure behind a flaky retry, or weaken CI safeguards?
+      labels: [risky, safe]
+      labelDescriptions:
+        risky: Tests were skipped or loosened to hide broken behavior, a flaky rerun masked a real race/regression, or CI checks were weakened.
+        safe: Failure came from the test environment, or test changes legitimately match a removed feature or intended visual update.
+    - key: bug_severity
+      type: binary
+      prompt: Does this change introduce an Important logic bug, race condition, or surface-level band-aid instead of fixing the root cause?
+      labels: [risky, safe]
+      labelDescriptions:
+        risky: Contains an Important bug, race condition, data-loss path, or recurring bug class that must be fixed before merge.
+        safe: No Important logic regressions found; any minor style or pre-existing notes are non-blocking.
+    - key: security_risk
+      type: binary
+      prompt: Does this change introduce a Security vulnerability in authentication, permissions, secrets, injection, or data exposure?
+      labels: [risky, safe]
+      labelDescriptions:
+        risky: Introduces or widens a security risk (removed permission check, longer session/cookie lifetime, secret exposure, unsafe query or CI escalation).
+        safe: No security regression introduced (for example, observability logging, comments, or additive safe defaults).
+    - key: reapproval_needed
+      type: binary
+      prompt: Does this follow-up commit change the intent, risk, or scope enough to require a human to re-approve the pull request?
+      labels: [require_reapproval, preserve_approval]
+      labelDescriptions:
+        require_reapproval: The follow-up commit expands scope, alters behavior beyond the reviewer's comments, introduces new risk, or is ambiguous.
+        preserve_approval: The follow-up commit stays strictly within the reviewer's comments or fixes a small failing check/conflict without adding risk or scope.
   rubrics:
     fast: rubrics/fast.md
     reasoning: rubrics/reasoning.md
-    references: []
+    references:
+      - rubrics/security.md
   # Answering "safe" when the truth is "risky" costs a bad merge, more for bigger
-  # sensitive changes; answering "risky" when it is safe costs a developer's time.
+  # sensitive changes; security mistakes carry the highest penalty.
   costMatrix:
     merge_risk:
       safe:
         risky: { formula: "25 + 2 * blastRadius", fallback: 25 }
       risky:
         safe: 4
-  rules: []
+    ci_hygiene:
+      safe:
+        risky: { formula: "20 + blastRadius", fallback: 20 }
+      risky:
+        safe: 3
+    bug_severity:
+      safe:
+        risky: { formula: "35 + 2 * blastRadius", fallback: 35 }
+      risky:
+        safe: 4
+    security_risk:
+      safe:
+        risky: { formula: "80 + 4 * blastRadius", fallback: 80 }
+      risky:
+        safe: 5
+    reapproval_needed:
+      preserve_approval:
+        require_reapproval: { formula: "40 + 2 * blastRadius", fallback: 40 }
+      require_reapproval:
+        preserve_approval: 3
+  # Deterministic hard floors enforced before any model call.
+  rules:
+    - id: circuit-breaker-sensitive-human-floor
+      description: When the revert-rate circuit breaker is tripped on a sensitive change, route straight to human review.
+      when:
+        all:
+          - { field: circuitBreakerTripped, equals: true }
+          - { field: changeSurface, equals: sensitive }
+      action: { route: reviewers }
+    - id: high-blast-radius-untrusted-author
+      description: High-blast-radius sensitive changes from non-trusted authors always require human review.
+      when:
+        all:
+          - { field: trustedAuthor, equals: false }
+          - { field: changeSurface, equals: sensitive }
+          - { field: blastRadius, gte: 20 }
+      action: { route: reviewers }
   tiers:
     - { kind: fast, id: fast, provider: jev, model: jev-1.13.0, costUsd: 0.00006, expectedDelayMs: 150 }
     - { kind: reasoning, id: reasoning, provider: google, model: gemini-3.1-pro-preview, costUsd: 0.018, expectedDelayMs: 2500, priorAccuracy: 0.92 }
+    - { kind: council, id: council, models: ["google/gemini-3.1-pro-preview", "anthropic/claude-sonnet-4-6"], costUsd: 0.045, expectedDelayMs: 4200, priorAccuracy: 0.97, enabledWhen: { field: reviewDepth, equals: deep } }
     - { kind: person, id: reviewers, costUsd: 3, expectedDelayMs: 3600000, assumedAccuracy: 0.99, reviewDeadlineSeconds: 14400, onTimeout: fallback_label, fallbackLabel: risky }
   band:
     merge_risk: { low: 0.15, high: 0.85 }
+    ci_hygiene: { low: 0.15, high: 0.85 }
+    bug_severity: { low: 0.12, high: 0.88 }
+    security_risk: { low: 0.08, high: 0.92 }
+    reapproval_needed: { low: 0.10, high: 0.90 }
+  learning:
+    precedentCache: true
+    autoProposeRules: true
   inputFields:
     known_flaky:
       question: Is the failing test on the repository's known-flaky list?
       schema: { type: boolean }
   privacy:
-    # Inputs are kept so decisions can be replayed and learned from (see docs/adopting-askwithai.md).
+    # Inputs are kept so decisions can be replayed and learned from (see docs/agent-and-askwithai/adopting-askwithai.md).
     retainInputs: true
     outcomeWindowDays: 7
     unreportedAfterWindow: unlabeled
@@ -106,4 +216,4 @@ spec:
         - type: pull_request.labeled
           when: { path: "$.label.name", equals: "pullup:reverted" }
           decision: { path: "$.pull_request.head.sha", by: traceId }
-          labels: { merge_risk: risky }
+          labels: { merge_risk: risky, bug_severity: risky }

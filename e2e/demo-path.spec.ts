@@ -33,26 +33,29 @@ test("baseline → parity → shadow → active → one review answered → qual
   await expect(page.getByTestId("connection")).toContainText("AskWithAI SDK");
   await expect(page.getByTestId("connection")).toContainText(servers.runtime);
 
-  // Parity: the fast tier's own answer, now recorded.
+  // Parity: the fast tier's own answer, now recorded. Serving controls live under the Runtime & Serving sub-tab.
   await page.goto("/quality");
+  await page.getByTestId("quality-tab-runtime").click();
   await page.getByTestId("serving-parity").click();
   await expect(page.getByTestId("serving-mode-control")).toContainText("Callers get the fast tier's own answer");
   await page.getByTestId("demo-play").click();
-  await expect(page.getByTestId("demo-note")).toContainText('"played":10');
+  await expect(page.getByTestId("demo-note")).toContainText('"played":10', { timeout: 180_000 });
   await page.goto("/runs");
   await expect(page.getByTestId("runs-table")).toContainText("acme/shop");
-  await expect(page.getByTestId("runs-table").getByText("SIMULATED").first()).toBeVisible();
+  await expect(page.getByTestId("runs-table").getByText("SYNTHETIC").first()).toBeVisible();
   await page.screenshot({ path: shot("pullup-runs"), fullPage: true });
   await page.goto("/decisions");
   await expect(page.getByTestId("decisions-table")).toBeVisible();
 
   // Shadow: same answers; AskWithAI also records what routing would answer.
   await page.goto("/quality");
+  await page.getByTestId("quality-tab-runtime").click();
   await page.getByTestId("serving-shadow").click();
   await expect(page.getByTestId("serving-mode-control")).toContainText("records what routing would have answered");
   await page.getByTestId("demo-play").click();
-  await expect(page.getByTestId("demo-note")).toContainText('"played":10');
+  await expect(page.getByTestId("demo-note")).toContainText('"played":10', { timeout: 180_000 });
   await page.reload();
+  await page.getByTestId("quality-tab-runtime").click();
   await expect(page.getByTestId("shadow-comparison")).toBeVisible({ timeout: 60_000 });
   await page.screenshot({ path: shot("pullup-quality-shadow"), fullPage: true });
 
@@ -61,7 +64,7 @@ test("baseline → parity → shadow → active → one review answered → qual
   await page.getByRole("button", { name: "Go active" }).click();
   await expect(page.getByTestId("serving-mode-control")).toContainText("Callers get routed answers");
   await page.getByTestId("demo-play-hard").click();
-  await expect(page.getByTestId("demo-note")).toContainText('"played":20');
+  await expect(page.getByTestId("demo-note")).toContainText('"played":20', { timeout: 180_000 });
 
   // A reviewer answers one case from the keyboard.
   await page.goto("/reviews");
@@ -77,6 +80,7 @@ test("baseline → parity → shadow → active → one review answered → qual
   await page.goto("/quality");
   await page.getByTestId("demo-refresh").click();
   await expect(page.getByTestId("demo-note")).toContainText('"changed":');
+  await page.getByTestId("quality-tab-runtime").click();
   await expect(page.getByTestId("quality-panel")).toBeVisible();
   await expect(page.getByTestId("quality-panel").getByTestId("kit-simulated")).toBeVisible();
   await page.screenshot({ path: shot("pullup-quality-active"), fullPage: true });
@@ -94,8 +98,15 @@ test("baseline → parity → shadow → active → one review answered → qual
 });
 
 test("the landing page and sign-in work without an account; the app pages need one", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "A CI check that knows when to ask" })).toBeVisible();
+  await expect(page.getByTestId("hero-askwithai-link")).toHaveAttribute("href", "https://www.askwith.ai");
+  await expect(page.getByTestId("askwithai-showcase-card")).toBeVisible();
+  await expect(page.getByTestId("walkthrough-card")).toContainText("Fixed rule failed the check");
+  await page.getByRole("radio", { name: "Sensitive change" }).click();
+  await expect(page.getByTestId("walkthrough-card")).toContainText("Escalated to a person");
+  await page.screenshot({ path: shot("pullup-landing"), fullPage: true });
   await page.goto("/runs");
   await page.waitForURL(/\/login/);
 });

@@ -1,6 +1,10 @@
+import type { ApprovalSummary } from "./approvals";
 import type { Concern } from "./config";
+import type { ConvergenceState } from "./convergence";
+import { blockingFindings, type Finding, isBlockingSeverity } from "./findings";
 import type { HardFailure } from "./hard-failure";
 import type { Citation } from "./quotes";
+import type { RiskClassification } from "./risk";
 
 /**
  * PullUp's fixed rule. The decision runtime advises; this code decides, from
@@ -60,19 +64,208 @@ export function concernOutcome(a: Assessment, mode: CheckMode): { outcome: Conce
   return { outcome: "waiting", reason: "Judged risky, but no quote checked out against the change or logs; a person decides." };
 }
 
+/**
+ * The findings list is the single place a person settles a model's `risky`
+ * judgement: when the finding built from a concern was marked fixed or
+ * dismissed (and no open blocking finding for that concern remains), the
+ * concern stops failing or holding the run. A person's own `risky` answer
+ * is never overridden this way.
+ */
+function resolvedByPerson(
+  a: Assessment,
+  outcome: { outcome: ConcernOutcome; reason: string },
+  findings: readonly Finding[] | undefined,
+): { outcome: ConcernOutcome; reason: string } {
+  if (outcome.outcome === "pass" || a.answer !== "risky" || !a.final || isPerson(a.answeredBy) || !findings) return outcome;
+  const mine = findings.filter((f) => f.bugClass === a.concern);
+  if (mine.some((f) => f.status === "open" && isBlockingSeverity(f.severity))) return outcome;
+  const resolved = mine.find((f) => f.status !== "open");
+  if (!resolved) return outcome;
+  const by = resolved.resolvedBy ? ` by ${resolved.resolvedBy}` : "";
+  return { outcome: "pass", reason: `Finding marked ${resolved.status}${by}${resolved.resolvedReason ? `: ${resolved.resolvedReason}` : "."}` };
+}
+
+export type BlockerActionability = "none" | "fixable_by_commit" | "waiting_for_human" | "mixed";
+
+export interface BlockerItem {
+  kind: "hard_failure" | "finding" | "concern" | "approvals" | "changes_requested" | "round_limit" | "human_review";
+  summary: string;
+  where?: string;
+  quote?: string;
+}
+
+export interface RunBlockers {
+  actionability: BlockerActionability;
+  commitFixable: BlockerItem[];
+  humanOnly: BlockerItem[];
+}
+
 export interface RunDecision {
   result: RunResult;
   reason: string;
   hardFailures: HardFailure[];
   concerns: Array<{ concern: Concern; outcome: ConcernOutcome; reason: string }>;
+  risk?: RiskClassification;
+  approvals?: ApprovalSummary;
+  convergence?: ConvergenceState;
+  blockingFindings?: Finding[];
+  blockers: RunBlockers;
 }
 
-export function decideRun(hardFailures: HardFailure[], assessments: Assessment[], mode: CheckMode): RunDecision {
-  if (hardFailures.length) return { result: "fail", reason: hardFailures.map((f) => f.reason).join(" "), hardFailures, concerns: [] };
-  const concerns = assessments.map((a) => ({ concern: a.concern, ...concernOutcome(a, mode) }));
+export interface DecideRunOptions {
+  risk?: RiskClassification;
+  approvals?: ApprovalSummary;
+  findings?: readonly Finding[];
+  convergence?: ConvergenceState;
+}
+
+function buildBlockers(input: {
+  hardFailures: HardFailure[];
+  concerns: Array<{ concern: Concern; outcome: ConcernOutcome; reason: string }>;
+  failedFindings: Finding[];
+  unverifiedFindings: Finding[];
+  approvals?: ApprovalSummary;
+  convergence?: ConvergenceState;
+}): RunBlockers {
+  const commitFixable: BlockerItem[] = [];
+  const humanOnly: BlockerItem[] = [];
+
+  for (const hf of input.hardFailures) {
+    commitFixable.push({ kind: "hard_failure", summary: hf.reason });
+  }
+
+  const coveredConcerns = new Set<string>();
+  for (const f of input.failedFindings) {
+    if (f.bugClass) coveredConcerns.add(f.bugClass);
+    commitFixable.push({
+      kind: "finding",
+      summary: f.title,
+      where: f.where,
+      ...(f.quote ? { quote: f.quote } : {}),
+    });
+  }
+
+  for (const c of input.concerns) {
+    if (c.outcome === "fail" && !coveredConcerns.has(c.concern)) {
+      commitFixable.push({ kind: "concern", summary: `${c.concern}: ${c.reason}` });
+    } else if (c.outcome === "waiting") {
+      humanOnly.push({ kind: "human_review", summary: `${c.concern}: ${c.reason}` });
+    }
+  }
+
+  for (const f of input.unverifiedFindings) {
+    humanOnly.push({
+      kind: "human_review",
+      summary: `${f.title} (unverified quote; a person decides)`,
+      where: f.where,
+    });
+  }
+
+  if (input.convergence?.escalatedToHuman && !input.approvals?.validApprovals.length) {
+    humanOnly.push({ kind: "round_limit", summary: input.convergence.reason });
+  }
+
+  if (input.approvals) {
+    if (input.approvals.changesRequestedBy.length > 0) {
+      humanOnly.push({
+        kind: "changes_requested",
+        summary: `Changes requested by ${input.approvals.changesRequestedBy.join(", ")}.`,
+      });
+    } else if (!input.approvals.satisfied) {
+      humanOnly.push({ kind: "approvals", summary: input.approvals.summary });
+    }
+  }
+
+  const actionability: BlockerActionability =
+    commitFixable.length > 0 && humanOnly.length > 0
+      ? "mixed"
+      : commitFixable.length > 0
+        ? "fixable_by_commit"
+        : humanOnly.length > 0
+          ? "waiting_for_human"
+          : "none";
+
+  return { actionability, commitFixable, humanOnly };
+}
+
+export function decideRun(
+  hardFailures: HardFailure[],
+  assessments: Assessment[],
+  mode: CheckMode,
+  opts?: DecideRunOptions,
+): RunDecision {
+  const extra: Partial<RunDecision> = {};
+  if (opts?.risk) extra.risk = opts.risk;
+  if (opts?.approvals) extra.approvals = opts.approvals;
+  if (opts?.convergence) extra.convergence = opts.convergence;
+
+  if (hardFailures.length) {
+    const blockers = buildBlockers({
+      hardFailures,
+      concerns: [],
+      failedFindings: [],
+      unverifiedFindings: [],
+      approvals: opts?.approvals,
+      convergence: opts?.convergence,
+    });
+    return { result: "fail", reason: hardFailures.map((f) => f.reason).join(" "), hardFailures, concerns: [], ...extra, blockers };
+  }
+
+  const concerns = assessments.map((a) => ({ concern: a.concern, ...resolvedByPerson(a, concernOutcome(a, mode), opts?.findings) }));
+  const openBlocking = opts?.findings ? blockingFindings(opts.findings) : [];
+  if (opts?.findings) extra.blockingFindings = openBlocking;
+
+  const failedFindings = openBlocking.filter((f) => f.quoteVerified || isPerson(f.answeredBy));
+  const unverifiedFindings = openBlocking.filter((f) => !f.quoteVerified && !isPerson(f.answeredBy));
+  const blockers = buildBlockers({
+    hardFailures,
+    concerns,
+    failedFindings,
+    unverifiedFindings,
+    approvals: opts?.approvals,
+    convergence: opts?.convergence,
+  });
+
   const failed = concerns.filter((c) => c.outcome === "fail");
-  if (failed.length) return { result: "fail", reason: failed.map((c) => `${c.concern}: ${c.reason}`).join(" "), hardFailures, concerns };
+  if (failed.length || failedFindings.length) {
+    const parts: string[] = [];
+    if (failed.length) parts.push(failed.map((c) => `${c.concern}: ${c.reason}`).join(" "));
+    if (failedFindings.length) {
+      parts.push(
+        `${failedFindings.length} blocking finding${failedFindings.length === 1 ? "" : "s"} (${failedFindings.map((f) => f.title).join("; ")}).`,
+      );
+    }
+    return { result: "fail", reason: parts.join(" "), hardFailures, concerns, ...extra, blockers };
+  }
+
+  // Escalation asks a person to look at the whole approach; one valid human
+  // approval on this commit is that look. After it, the normal approvals rule applies.
+  if (opts?.convergence?.escalatedToHuman && !opts.approvals?.validApprovals.length) {
+    return { result: "waiting", reason: opts.convergence.reason, hardFailures, concerns, ...extra, blockers };
+  }
+
   const waiting = concerns.filter((c) => c.outcome === "waiting");
-  if (waiting.length) return { result: "waiting", reason: `Waiting for a person on ${waiting.map((c) => c.concern).join(", ")}.`, hardFailures, concerns };
-  return { result: "pass", reason: concerns.length ? "Every concern was judged safe." : "Nothing tricky: every required check passed and no concern fired.", hardFailures, concerns };
+  if (waiting.length || unverifiedFindings.length) {
+    const parts: string[] = [];
+    if (waiting.length) parts.push(`Waiting for a person on ${waiting.map((c) => c.concern).join(", ")}.`);
+    if (unverifiedFindings.length) {
+      parts.push(
+        `${unverifiedFindings.length} blocking finding${unverifiedFindings.length === 1 ? "" : "s"} had no verified quote; a person decides.`,
+      );
+    }
+    return { result: "waiting", reason: parts.join(" "), hardFailures, concerns, ...extra, blockers };
+  }
+
+  if (opts?.approvals && !opts.approvals.satisfied) {
+    return { result: "waiting", reason: opts.approvals.summary, hardFailures, concerns, ...extra, blockers };
+  }
+
+  return {
+    result: "pass",
+    reason: concerns.length ? "Every concern was judged safe." : "Nothing tricky: every required check passed and no concern fired.",
+    hardFailures,
+    concerns,
+    ...extra,
+    blockers,
+  };
 }
