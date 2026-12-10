@@ -35,7 +35,7 @@
     "@askwithai/cli-kit": "file:../askwithai-kit/packages/cli-kit",
     "@askwithai/investigator": "file:../askwithai-kit/packages/investigator",
     "@askwithai/react": "file:vendor/askwithai-react-0.1.0.tgz",
-    "@askwithai/sdk": "^0.4.0",
+    "@askwithai/sdk": "^0.5.0",
     "@parcha/agentrun-dsl": "0.1.0-beta.41",
     "@astryxdesign/charts": "0.7.15-canary.gf890983",
     "@astryxdesign/core": "0.7.14",
