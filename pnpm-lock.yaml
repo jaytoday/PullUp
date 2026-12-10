@@ -24,8 +24,8 @@ importers:
         specifier: file:vendor/askwithai-react-0.1.0.tgz
         version: file:vendor/askwithai-react-0.1.0.tgz(@astryxdesign/charts@0.7.15-canary.gf890983(@astryxdesign/core@0.7.14(@stylexjs/stylex@0.19.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@stylexjs/stylex@0.19.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@astryxdesign/core@0.7.14(@stylexjs/stylex@0.19.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@astryxdesign/lab@0.7.15-canary.gf890983(@astryxdesign/core@0.7.14(@stylexjs/stylex@0.19.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@stylexjs/stylex@0.19.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       '@askwithai/sdk':
-        specifier: ^0.4.0
-        version: 0.4.0
+        specifier: ^0.5.0
+        version: 0.5.0
       '@astryxdesign/charts':
         specifier: 0.7.15-canary.gf890983
         version: 0.7.15-canary.gf890983(@astryxdesign/core@0.7.14(@stylexjs/stylex@0.19.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@stylexjs/stylex@0.19.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -278,8 +278,8 @@ packages:
       '@astryxdesign/lab': 0.7.15-canary.gf890983
       react: ^19.0.0
 
-  '@askwithai/sdk@0.4.0':
-    resolution: {integrity: sha512-ACFWQiPe1hEV4DQmuDfno6EKgIHhIorHIlmnjwGxmav5ygiC/GNDhEjpE3uSmg+EsQ9PfXIDYpjAPm/K5tucxg==}
+  '@askwithai/sdk@0.5.0':
+    resolution: {integrity: sha512-Y03vuOG7V6YnlRmedxqztfGHlU3YmTklP3RWX6J4eOEjyL7Dzqdpplov2OeREzm2GB7KfEjFq2XBA1dxtyMJ3w==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -2733,7 +2733,7 @@ snapshots:
       '@astryxdesign/lab': 0.7.15-canary.gf890983(@astryxdesign/core@0.7.14(@stylexjs/stylex@0.19.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@stylexjs/stylex@0.19.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react: 19.3.0
 
-  '@askwithai/sdk@0.4.0': {}
+  '@askwithai/sdk@0.5.0': {}
 
   '@astryxdesign/charts@0.7.15-canary.gf890983(@astryxdesign/core@0.7.14(@stylexjs/stylex@0.19.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@stylexjs/stylex@0.19.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
